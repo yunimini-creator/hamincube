@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8">
+<title>하민큐브</title><meta name="apple-mobile-web-app-title" content="하민큐브">
+<meta name="claude:search" content="3x3 큐브나 삼각형 큐브(피라밍크스)를 사진으로 찍고 색을 확인한 뒤, 맞추는 동작을 한 수씩 따라 하는 앱입니다. 루빅스 큐브 풀이기입니다.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#eef0f3;--card:#fff;--ink:#17191d;--sub:#5b616b;--line:#cfd3da;--act:#1f4fd8;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#15171b;--card:#20232a;--ink:#f0f1f4;--sub:#a6adb8;--line:#3a3f49;--act:#6d92ff;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#15171b;--card:#20232a;--ink:#f0f1f4;--sub:#a6adb8;--line:#3a3f49;--act:#6d92ff;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,sans-serif}
+main{max-width:460px;margin:auto;padding:16px}h1{font-size:24px;margin:0 0 8px}p{margin:8px 0;color:var(--sub)}
+button,.btn{display:block;width:100%;padding:14px;margin:8px 0;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:600 17px/1.2 inherit;font-family:inherit;text-align:center;cursor:pointer}
+.pri{background:var(--act);border-color:var(--act);color:#fff}.row{display:flex;gap:8px}button:disabled{opacity:.4}
+canvas{width:100%;border-radius:10px;touch-action:none;display:block}input[type=range]{width:100%}
+.face{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;background:#111;padding:3px;border-radius:6px}
+.face i{aspect-ratio:1;border-radius:3px;cursor:pointer}
+.net{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0}
+.stage{height:300px;perspective:900px;position:relative;touch-action:none}.cube{position:absolute;left:50%;top:50%;transform-style:preserve-3d}.s{position:absolute;width:54px;height:54px;margin:-27px;border:2px solid #111;border-radius:7px;backface-visibility:hidden;transform-style:preserve-3d}.s::after{content:'';position:absolute;inset:-2px;background:#111;transform:rotateY(180deg);backface-visibility:hidden}
+body{min-height:calc(100vh - 40px);background:radial-gradient(circle at 0 0,rgba(255,196,0,.28),transparent 45%),radial-gradient(circle at 100% 25%,rgba(47,107,255,.25),transparent 50%),radial-gradient(circle at 20% 100%,rgba(236,64,122,.22),transparent 50%),var(--bg) fixed}
+.logo{display:flex;justify-content:center;gap:8px;margin:20px 0 12px}.logo b{width:66px;height:66px;display:grid;place-items:center;border-radius:14px;border:3px solid #17191d;font:900 36px/1 -apple-system,sans-serif;color:#fff;background:#e5393f;box-shadow:0 6px 0 #17191d;transform:rotate(-6deg)}.logo b:nth-child(2){background:#f5b400;color:#17191d;transform:rotate(4deg)}.logo b:nth-child(3){background:#1f4fd8;transform:rotate(-3deg)}.logo b:nth-child(4){background:#158a45;transform:rotate(6deg)}
+.pick{display:flex;gap:12px;margin:20px 0}.pick button{padding:16px 8px;border-radius:20px;box-shadow:0 8px 20px rgba(0,0,0,.14)}.pick svg{display:block;width:100%;height:130px;margin-bottom:10px;stroke:#17191d;stroke-width:3;stroke-linejoin:round}.pick small{display:block;color:var(--sub);font-weight:400;margin-top:4px}
+</style></head><body><main id="app"></main>
+<footer style="max-width:460px;margin:auto;padding:4px 16px 12px;text-align:right;font-size:13px;color:var(--sub)">제작자: 유니미니85</footer>
+<script src="https://cdn.jsdelivr.net/npm/cubejs@1.3.2/lib/cube.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/cubejs@1.3.2/lib/solve.js"></script>
+<script>
+const app=document.getElementById('app'),ORDER='URFDLB',SHOOT=['F','R','B','L','U','D'];
+const HOW={F:['앞면','처음 잡은 상태 그대로 앞면을 찍어요. 이때의 윗면과 앞면을 기억해 두세요.'],R:['오른쪽 면','윗면은 그대로 두고, 큐브 전체를 돌려 오른쪽 면이 나를 보게 해요.'],B:['뒷면','같은 방향으로 한 번 더 돌려요.'],L:['왼쪽 면','같은 방향으로 한 번 더 돌려요.'],U:['윗면','한 번 더 돌려 처음 앞면으로 돌아온 뒤, 윗면이 나를 보게 앞으로 숙여요.'],D:['아랫면','처음 자세로 돌아온 뒤, 아랫면이 나를 보게 위로 젖혀요.']};
+let samples={},step=0,colors,stickers,moves,at,states;
+const $=s=>app.querySelector(s),css=c=>`rgb(${c.map(Math.round)})`;
+function home(){cancelAnimationFrame(pRaf);cancelAnimationFrame(raf);samples={};step=0;const tiles=(o,u,v,col)=>[0,1,2].map(i=>[0,1,2].map(j=>{const P=(a,b)=>[0,1].map(k=>o[k]+u[k]*a/3+v[k]*b/3);return`<polygon fill="${col}" points="${[P(i,j),P(i+1,j),P(i+1,j+1),P(i,j+1)].join(' ')}"/>`}).join('')).join('');
+const tri=(a,b,c,col)=>{const P=(i,j)=>[0,1].map(k=>a[k]+(b[k]-a[k])*i/3+(c[k]-a[k])*j/3),out=[];for(let i=0;i<3;i++)for(let j=0;j<3-i;j++){out.push([P(i,j),P(i+1,j),P(i,j+1)]);if(i+j<2)out.push([P(i+1,j),P(i+1,j+1),P(i,j+1)])}return out.map(t=>`<polygon fill="${col}" points="${t.join(' ')}"/>`).join('')};
+app.innerHTML=`<h1 class="logo" aria-label="하민큐브"><b>하</b><b>민</b><b>큐</b><b>브</b></h1><p style="text-align:center">맞추고 싶은 큐브를 골라 주세요.</p><div class="pick"><button id="go"><svg viewBox="0 0 120 130">${tiles([10,35],[50,25],[50,-25],'#f5f5f5')+tiles([10,35],[50,25],[0,60],'#e5393f')+tiles([60,60],[50,-25],[0,60],'#1f4fd8')}</svg>정육면체<small>3×3 큐브</small></button><button id="py"><svg viewBox="0 0 120 130">${tri([60,8],[8,100],[72,122],'#158a45')+tri([60,8],[72,122],[114,92],'#f5b400')}</svg>삼각형<small>피라밍크스</small></button></div><p style="text-align:center">밝은 곳에서 반사 없이 정면으로 찍어 주세요.</p>`;$('#go').onclick=shoot;$('#py').onclick=pStart}
+function shoot(){const f=SHOOT[step];app.innerHTML=`<h1>${step+1}/6 ${HOW[f][0]}</h1><p>${HOW[f][1]}</p><div class="stage" style="height:250px;touch-action:auto"><div class="cube"></div></div><p style="text-align:center">파란 테두리가 지금 찍을 면이에요. 회색은 아직 안 찍은 면이에요.</p><label class="btn pri">사진 찍기<input type="file" accept="image/*" capture="environment" hidden></label><button id="back">${step?'이전 면':'처음으로'}</button>`;
+guide(f);$('input').onchange=e=>{const file=e.target.files[0];if(!file)return;const img=new Image();img.onload=()=>adjust(img);img.onerror=()=>alertBox('사진을 열 수 없어요. 다시 찍어 주세요.');img.src=URL.createObjectURL(file)};
+$('#back').onclick=()=>{if(step){step--;shoot()}else home()}}
+function alertBox(t){app.insertAdjacentHTML('beforeend',`<p>${t}</p>`)}
+function adjust(img){app.innerHTML=`<h1>${HOW[SHOOT[step]][0]} 위치 맞추기</h1><p>격자를 끌고 크기를 조절해 9칸에 맞춰 주세요.</p><canvas></canvas><input type="range" min="30" max="100" value="70" aria-label="격자 크기"><button class="pri" id="ok">이 위치로 읽기</button><button id="re">다시 찍기</button>`;
+const c=$('canvas'),x=c.getContext('2d'),w=600,h=Math.round(600*img.height/img.width),m=Math.min(w,h);c.width=w;c.height=h;let cx=w/2,cy=h/2,s=m*.7,last;
+const draw=()=>{s=m*$('input').value/100;x.drawImage(img,0,0,w,h);const l=cx-s/2,t=cy-s/2;for(const[col,lw]of[['#000',7],['#fff',3]]){x.strokeStyle=col;x.lineWidth=lw;for(let i=0;i<9;i++)x.strokeRect(l+i%3*s/3,t+(i/3|0)*s/3,s/3,s/3)}};
+draw();$('input').oninput=draw;
+c.onpointerdown=e=>{last=[e.clientX,e.clientY];c.setPointerCapture(e.pointerId)};c.onpointerup=c.onpointercancel=()=>last=null;
+c.onpointermove=e=>{if(!last)return;const k=w/c.clientWidth;cx+=(e.clientX-last[0])*k;cy+=(e.clientY-last[1])*k;last=[e.clientX,e.clientY];draw()};
+$('#re').onclick=shoot;$('#ok').onclick=()=>{x.drawImage(img,0,0,w,h);samples[SHOOT[step]]=[...Array(9)].map((_,i)=>{const n=Math.max(4,s/10|0),d=x.getImageData(cx-s/2+(i%3+.5)*s/3-n/2,cy-s/2+((i/3|0)+.5)*s/3-n/2,n,n).data,a=[0,0,0];let k=0;for(let j=0;j<d.length;j+=4){if(!d[j+3])continue;a[0]+=d[j];a[1]+=d[j+1];a[2]+=d[j+2];k++}return a.map(v=>v/(k||1))});
+if(++step<6)shoot();else{classify();review()}}}
+// 밝기 영향을 줄인 색 거리
+function dist(a,b){const f=([r,g,bl])=>{const s=r+g+bl+1;return[r/s,g/s,bl/s,s/1500]};const p=f(a),q=f(b);return Math.hypot((p[0]-q[0])*2,(p[1]-q[1])*2,(p[2]-q[2])*2,p[3]-q[3])}
+function classify(){colors={};stickers={};const count={},list=[];for(const f of ORDER){colors[f]=samples[f][4];stickers[f]=Array(9);stickers[f][4]=f;count[f]=1}
+for(const f of ORDER)for(let i=0;i<9;i++)if(i!=4)for(const c of ORDER)list.push([dist(samples[f][i],colors[c]),f,i,c]);
+list.sort((a,b)=>a[0]-b[0]);for(const[,f,i,c]of list)if(!stickers[f][i]&&count[c]<9){stickers[f][i]=c;count[c]++}}
+const faceHTML=(f,a)=>`<div class="face">${a.map((c,i)=>`<i data-f="${f}" data-i="${i}" style="background:${css(colors[c])}"></i>`).join('')}</div>`;
+function net(get){return`<div class="net">${['','U','','','L','F','R','B','','D','',''].map(f=>f?`<div>${faceHTML(f,get(f))}<small>${HOW[f][0]}</small></div>`:'<div></div>').join('')}</div>`}
+function review(msg=''){app.innerHTML=`<h1>색 확인</h1><p>실제와 다른 칸은 눌러서 바꾸세요. 가운데 칸은 고정이에요.</p>${net(f=>stickers[f])}<p role="alert">${msg}</p><button class="pri" id="solve">풀이 만들기</button><button id="home">처음부터 다시</button>`;
+app.querySelectorAll('i').forEach(e=>e.onclick=()=>{const{f,i}=e.dataset;if(i==4)return;const c=stickers[f][i]=ORDER[(ORDER.indexOf(stickers[f][i])+1)%6];e.style.background=css(colors[c])});
+$('#home').onclick=home;$('#solve').onclick=solve}
+function valid(s){if([...ORDER].some(c=>s.split(c).length!=10))return false;const c=Cube.fromString(s),j=c.toJSON(),sum=a=>a.reduce((x,y)=>x+y,0),par=p=>{let n=0;p.forEach((v,i)=>p.slice(i+1).forEach(w=>n+=v>w));return n%2};
+return c.asString()===s&&new Set(j.cp).size==8&&new Set(j.ep).size==12&&sum(j.co)%3==0&&sum(j.eo)%2==0&&par(j.cp)==par(j.ep)}
+function solve(){if(typeof Cube=='undefined'||!Cube.initSolver)return review('풀이 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 새로 열어 주세요.');
+const s=[...ORDER].map(f=>stickers[f].join('')).join('');let ok=false;try{ok=valid(s)}catch(e){}
+if(!ok)return review('이런 배열의 큐브는 나올 수 없어요. 색과 촬영 방향을 확인해 주세요. 각 색은 9칸이어야 해요.');
+$('#solve').textContent='계산 중… 10초쯤 걸릴 수 있어요';$('#solve').disabled=true;
+setTimeout(()=>{const c=Cube.fromString(s);if(c.isSolved())return review('이미 맞춰진 큐브예요.');Cube.initSolver();moves=c.solve().trim().split(/\s+/);states=[s];for(const m of moves){c.move(m);states.push(c.asString())}at=0;play()},80)}
+const TXT={U:['윗면을 왼쪽으로','윗면을 오른쪽으로'],D:['아랫면을 오른쪽으로','아랫면을 왼쪽으로'],R:['오른쪽 면을 위로','오른쪽 면을 아래로'],L:['왼쪽 면을 아래로','왼쪽 면을 위로'],F:['앞면을 시계 방향으로','앞면을 시계 반대 방향으로'],B:['뒷면을 반시계 방향으로 (앞에서 볼 때)','뒷면을 시계 방향으로 (앞에서 볼 때)']};
+function play(){const s=states[at],get=f=>[...s.substr(ORDER.indexOf(f)*9,9)],m=moves[at];
+const text=m?(m[1]=='2'?TXT[m[0]][0]+' 두 번 (반 바퀴)':TXT[m[0]][m[1]?1:0]+' 한 번 (¼바퀴)'):'완성했어요!';
+app.innerHTML=`<p>처음 촬영한 앞면과 윗면을 그대로 잡으세요. ${at}/${moves.length}</p><h1 style="text-align:center">${text}</h1><div class="stage"><div class="cube"></div></div><p style="text-align:center">${m?'파란 테두리 줄을 움직이는 방향대로 돌리세요. 동작은 처음부터 반복돼요. ':''}손가락으로 끌면 뒤쪽도 볼 수 있어요.</p><div class="row"><button id="prev" ${at?'':'disabled'}>이전</button><button class="pri" id="next">${m?'돌렸어요':'새 큐브 맞추기'}</button></div><details><summary>전체 면 보기</summary>${net(get)}</details>`;
+animate(s,m);$('#prev').onclick=()=>{at--;play()};$('#next').onclick=()=>{if(m){at++;play()}else home()}}
+const S=56,POS={U:(a,b)=>[a,-1.5,b],R:(a,b)=>[1.5,b,-a],F:(a,b)=>[a,b,1.5],D:(a,b)=>[a,1.5,-b],L:(a,b)=>[-1.5,b,a],B:(a,b)=>[-a,b,-1.5]},FACE={U:'rotateX(90deg)',R:'rotateY(90deg)',F:'',D:'rotateX(-90deg)',L:'rotateY(-90deg)',B:'rotateY(180deg)'},TURN={U:['Y',-1,1,-1],D:['Y',1,1,1],R:['X',1,0,1],L:['X',-1,0,-1],F:['Z',1,2,1],B:['Z',-1,2,-1]};
+let raf;
+function animate(s,m){cancelAnimationFrame(raf);const cube=$('.cube'),stage=$('.stage');let rx=-28,ry=-32,last;
+const view=()=>cube.style.transform=`rotateX(${rx}deg) rotateY(${ry}deg)`;view();
+const list=[...s].map((c,n)=>{const f=ORDER[n/9|0],i=n%9,p=POS[f](i%3-1,(i/3|0)-1),e=document.createElement('div');e.className='s';e.style.background=css(colors[c]);const base=`translate3d(${p.map(v=>v*S+'px')}) ${FACE[f]}`;e.style.transform=base;cube.append(e);const t=m&&TURN[m[0]],on=!!t&&p[t[2]]*t[3]>.5;if(on){e.style.borderColor='#2f6bff';e.style.borderWidth='4px'}return{e,base,on}});
+stage.onpointerdown=e=>{last=[e.clientX,e.clientY];stage.setPointerCapture(e.pointerId)};stage.onpointerup=stage.onpointercancel=()=>last=null;
+stage.onpointermove=e=>{if(!last)return;ry+=(e.clientX-last[0])*.6;rx-=(e.clientY-last[1])*.6;last=[e.clientX,e.clientY];view()};
+if(!m)return;const[axis,sign]=TURN[m[0]],end=sign*(m[1]=='2'?180:m[1]?-90:90),dur=m[1]=='2'?1800:1200,start=performance.now();
+const tick=now=>{if(!cube.isConnected)return;const t=(now-start)%(dur+1100),k=Math.min(1,Math.max(0,(t-500)/dur)),a=end*k*k*(3-2*k);
+for(const o of list)if(o.on)o.e.style.transform=`rotate${axis}(${a}deg) ${o.base}`;raf=requestAnimationFrame(tick)};raf=requestAnimationFrame(tick)}
+const VIEW={F:[-20,-25],R:[-20,-110],B:[-20,-200],L:[-20,-290],U:[-68,-360],D:[68,-360]};
+function guide(cur){const cube=$('.cube');
+for(const f of ORDER)for(let i=0;i<9;i++){const p=POS[f](i%3-1,(i/3|0)-1),e=document.createElement('div');e.className='s';e.style.transform=`translate3d(${p.map(v=>v*46+'px')}) ${FACE[f]}`;e.style.width=e.style.height='44px';e.style.margin='-22px';e.style.background=samples[f]?css(samples[f][i]):'#a4a9b2';if(f==cur){e.style.borderColor='#2f6bff';e.style.borderWidth='4px'}cube.append(e)}
+const set=v=>cube.style.transform=`rotateX(${v[0]}deg) rotateY(${v[1]}deg)`;set(VIEW[SHOOT[Math.max(0,step-1)]]);cube.getBoundingClientRect();cube.style.transition='transform 1s';set(VIEW[cur])}
+//CORE
+const V={U:[0,-.612,0],L:[-.5,.204,.289],R:[.5,.204,.289],B:[0,.204,-.577]};
+const PF=['ULR','URB','UBL','BRL'],PN=['앞면','오른쪽 면','왼쪽 면','아랫면'],VN={U:'위',L:'왼쪽 아래',R:'오른쪽 아래',B:'뒤'};
+const add=(...a)=>[0,1,2].map(i=>a.reduce((s,v)=>s+v[i],0)),mul=(v,k)=>v.map(x=>x*k),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+// 면마다 9칸: 바른 삼각형 6개, 거꾸로 3개
+const CELLS=[];for(const up of[1,0])for(let i=0;i<=1+up;i++)for(let j=0;j<=1+up-i;j++){const k=1+up-i-j;CELLS.push((up?[[1,0,0],[0,1,0],[0,0,1]]:[[0,1,1],[1,0,1],[1,1,0]]).map(d=>[(i+d[0])/3,(j+d[1])/3,(k+d[2])/3]))}
+const mix=(w,p)=>add(...p.map((v,i)=>mul(v,w[i])));
+const ST=PF.flatMap(f=>CELLS.map(c=>c.map(w=>mix(w,[...f].map(n=>V[n])))));
+const CEN=ST.map(t=>mul(add(...t),1/3));
+function rot(p,v,deg){const k=mul(V[v],1/Math.hypot(...V[v])),a=deg*Math.PI/180,c=Math.cos(a),s=Math.sin(a),x=[k[1]*p[2]-k[2]*p[1],k[2]*p[0]-k[0]*p[2],k[0]*p[1]-k[1]*p[0]];return add(mul(p,c),mul(x,s),mul(k,dot(k,p)*(1-c)))}
+const inLayer=(i,v,tip)=>dot(CEN[i],V[v])/Math.hypot(...V[v])>(tip?.34:.068);
+function perm(v,d,tip){const P=CEN.map((_,i)=>i);CEN.forEach((c,i)=>{if(inLayer(i,v,tip)){const q=rot(c,v,d*120),j=CEN.findIndex(e=>Math.hypot(...add(e,mul(q,-1)))<.02);P[j]=i}});return P}
+const MOVES=[];for(const tip of[0,1])for(const v in V)for(const d of[1,-1])MOVES.push({v,d,tip,P:perm(v,d,tip)});
+const apply=(s,m)=>m.P.map(i=>s[i]).join('');
+// s: 36글자(0~3 색 번호). 반환: 동작 목록, 불가능하면 null
+function psolve(s){const goal=Array(36),used=new Set(),seq=[];
+for(const v in V){const f=PF.findIndex(f=>!f.includes(v));
+// 꼭짓점 바로 아래 조각의 세 색에 없는 색 = 반대쪽 면의 색
+const ax=CEN.map((_,i)=>i).filter(i=>inLayer(i,v)&&!inLayer(i,v,1)&&i%9>5&&Math.abs(dot(CEN[i],V[v])/.612-.204)<.05);
+const cols=new Set(ax.map(i=>s[i])),miss=[...'0123'].filter(c=>!cols.has(c));
+if(ax.length!=3||miss.length!=1||used.has(miss[0]))return null;used.add(miss[0]);goal.fill(miss[0],f*9,f*9+9)}
+const G=goal.join('');
+for(const v in V){const tips=CEN.map((_,i)=>i).filter(i=>inLayer(i,v,1));
+const ax=CEN.map((_,i)=>i).filter(i=>i%9>5&&inLayer(i,v)&&Math.abs(dot(CEN[i],V[v])/.612-.204)<.05);
+const match=t=>tips.every(i=>t[i]==t[ax.find(a=>(a/9|0)==(i/9|0))]);
+if(!match(s)){const m=MOVES.find(m=>m.tip&&m.v==v&&match(apply(s,m)));if(!m)return null;s=apply(s,m);seq.push(m)}}
+if(s==G)return seq;
+const gen=MOVES.filter(m=>!m.tip),sides=[s,G].map(x=>({seen:new Map([[x,[]]]),front:[x]}));
+for(let depth=0;depth<12;depth++){const a=sides[depth%2],b=sides[1-depth%2],next=[];
+for(const x of a.front)for(const m of gen){const y=apply(x,m);if(a.seen.has(y))continue;const path=[...a.seen.get(x),m];a.seen.set(y,path);next.push(y);
+if(b.seen.has(y)){const [f,g]=depth%2?[b.seen.get(y),path]:[path,b.seen.get(y)];return[...seq,...f,...g.slice().reverse().map(m=>gen.find(n=>n.v==m.v&&n.d==-m.d))]}}
+a.front=next}
+return null}
+//UI
+let pShot={},pStep=0,pCol,pState,pSeq,pAt,pRaf;
+const YAW=[[-14,0],[-14,-120],[-14,-240],[76,-360]];
+function pDraw(svg,color,view,turn,a,mark){const[rx,ry]=view.map(x=>x*Math.PI/180),T=p=>{const x=Math.cos(ry)*p[0]+Math.sin(ry)*p[2],z=-Math.sin(ry)*p[0]+Math.cos(ry)*p[2];return[x,Math.cos(rx)*p[1]-Math.sin(rx)*z,Math.sin(rx)*p[1]+Math.cos(rx)*z]};
+svg.innerHTML=ST.map((t,i)=>{const on=turn&&inLayer(i,turn.v,turn.tip),pts=t.map(p=>T(on?rot(p,turn.v,a):p));return{i,on,pts,z:pts[0][2]+pts[1][2]+pts[2][2]}}).sort((a,b)=>a.z-b.z).map(o=>{const line=o.on||mark===(o.i/9|0);return`<polygon points="${o.pts.map(p=>p[0]*300+','+p[1]*300)}" fill="${color(o.i)}" stroke="${line?'#2f6bff':'#111'}" stroke-width="${line?5:3}" stroke-linejoin="round" data-i="${o.i}"/>`}).join('')}
+const SVG='<svg viewBox="-200 -215 400 390" style="width:100%;max-height:320px;touch-action:none" role="img" aria-label="삼각뿔 큐브"></svg>';
+function spin(svg,view,redraw){let l;svg.onpointerdown=e=>{l=[e.clientX,e.clientY];svg.setPointerCapture(e.pointerId)};svg.onpointerup=svg.onpointercancel=()=>l=null;svg.onpointermove=e=>{if(!l)return;view[1]+=(e.clientX-l[0])*.6;view[0]-=(e.clientY-l[1])*.6;l=[e.clientX,e.clientY];redraw()}}
+function pStart(){pShot={};pStep=0;pShoot()}
+const PHOW=['위·왼쪽·오른쪽 꼭짓점이 보이게 앞면을 잡아요. 이 자세를 기억해 두세요.','위 꼭짓점은 그대로 두고, 큐브를 세로축으로 돌려 오른쪽 면이 나를 보게 해요.','같은 방향으로 한 번 더 돌려요.','처음 자세로 돌아온 뒤, 아랫면이 나를 보게 젖혀요. 뒤 꼭짓점이 아래로 가서 ▽ 모양이 돼요.'];
+function pShoot(){app.innerHTML=`<h1>${pStep+1}/4 ${PN[pStep]}</h1><p>${PHOW[pStep]}</p>${SVG}<p>파란 테두리가 지금 찍을 면이에요.</p><label class="btn pri">사진 찍기<input type="file" accept="image/*" capture="environment" hidden></label><button id="back">${pStep?'이전 면':'처음으로'}</button>`;
+pDraw($('svg'),i=>pShot[i/9|0]?css(pShot[i/9|0][i%9]):'#a4a9b2',YAW[pStep],null,0,pStep);
+$('input').onchange=e=>{if(!e.target.files[0])return;const img=new Image();img.onload=()=>pAdjust(img);img.onerror=()=>alertBox('사진을 열 수 없어요. 다시 찍어 주세요.');img.src=URL.createObjectURL(e.target.files[0])};
+$('#back').onclick=()=>{if(pStep){pStep--;pShoot()}else home()}}
+function pAdjust(img){app.innerHTML=`<h1>${PN[pStep]} 위치 맞추기</h1><p>삼각 격자를 끌고 크기를 조절해 9칸에 맞춰 주세요.</p><canvas></canvas><input type="range" min="30" max="100" value="75" aria-label="격자 크기"><button class="pri" id="ok">이 위치로 읽기</button><button id="re">다시 찍기</button>`;
+const c=$('canvas'),x=c.getContext('2d'),w=600,h=Math.round(600*img.height/img.width),m=Math.min(w,h),flip=pStep==3?-1:1;c.width=w;c.height=h;let cx=w/2,cy=h/2,l,tri;
+const draw=()=>{const s=m*$('input').value/100,H=s*.866,P=[[0,-H*2/3],[-s/2,H/3],[s/2,H/3]].map(p=>[cx+p[0]*flip,cy+p[1]*flip]);tri=CELLS.map(c=>c.map(wt=>[0,1].map(k=>wt[0]*P[0][k]+wt[1]*P[1][k]+wt[2]*P[2][k])));x.drawImage(img,0,0,w,h);for(const[col,lw]of[['#000',7],['#fff',3]]){x.strokeStyle=col;x.lineWidth=lw;for(const t of tri){x.beginPath();t.forEach(p=>x.lineTo(...p));x.closePath();x.stroke()}}};
+draw();$('input').oninput=draw;
+c.onpointerdown=e=>{l=[e.clientX,e.clientY];c.setPointerCapture(e.pointerId)};c.onpointerup=c.onpointercancel=()=>l=null;
+c.onpointermove=e=>{if(!l)return;const k=w/c.clientWidth;cx+=(e.clientX-l[0])*k;cy+=(e.clientY-l[1])*k;l=[e.clientX,e.clientY];draw()};
+$('#re').onclick=pShoot;$('#ok').onclick=()=>{x.drawImage(img,0,0,w,h);pShot[pStep]=tri.map(t=>{const px=(t[0][0]+t[1][0]+t[2][0])/3,py=(t[0][1]+t[1][1]+t[2][1])/3,d=x.getImageData(px-6,py-6,12,12).data,a=[0,0,0];for(let j=0;j<d.length;j+=4)for(let k=0;k<3;k++)a[k]+=d[j+k]/144;return a});if(++pStep<4)pShoot();else{pClassify();pReview()}}}
+function pClassify(){const all=[0,1,2,3].flatMap(f=>pShot[f]);pCol=[all[0]];while(pCol.length<4)pCol.push(all.reduce((b,c)=>Math.min(...pCol.map(r=>dist(c,r)))>Math.min(...pCol.map(r=>dist(b,r)))?c:b));
+for(let n=0;n<6;n++){const list=[];all.forEach((c,i)=>pCol.forEach((r,k)=>list.push([dist(c,r),i,k])));list.sort((a,b)=>a[0]-b[0]);pState=Array(36);const cnt=[0,0,0,0];for(const[,i,k]of list)if(pState[i]===undefined&&cnt[k]<9){pState[i]=k;cnt[k]++}
+pCol=pCol.map((_,k)=>{const g=all.filter((_,i)=>pState[i]==k);return[0,1,2].map(j=>g.reduce((s,c)=>s+c[j],0)/g.length)})}}
+function pReview(msg='',view=[-14,-25]){app.innerHTML=`<h1>색 확인</h1><p>큐브를 끌어 돌려 보고, 다른 칸은 눌러서 바꾸세요.</p>${SVG}<p role="alert">${msg}</p><button class="pri" id="solve">풀이 만들기</button><button id="home">처음부터 다시</button>`;
+const svg=$('svg'),draw=()=>pDraw(svg,i=>css(pCol[pState[i]]),view);draw();
+let down;spin(svg,view,draw);const pd=svg.onpointerdown;svg.onpointerdown=e=>{down=[e.clientX,e.clientY,e.target.dataset.i];pd(e)};
+svg.addEventListener('pointerup',e=>{if(down&&down[2]!==undefined&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<8){pState[down[2]]=(pState[down[2]]+1)%4;draw()}});
+$('#home').onclick=home;$('#solve').onclick=()=>{$('#solve').textContent='계산 중…';$('#solve').disabled=true;setTimeout(()=>{const r=psolve(pState.join(''));if(!r)return pReview('나올 수 없는 배열이에요. 색과 촬영 방향을 확인해 주세요.',view);pSeq=r;pAt=0;pPlay()},60)}}
+function pPlay(){cancelAnimationFrame(pRaf);let s=pState.join('');for(const m of pSeq.slice(0,pAt))s=apply(s,m);const m=pSeq[pAt];
+const text=!m?'완성했어요!':`${VN[m.v]} 꼭짓점 ${m.tip?'끝 조각만':'두 층을'} ${m.v=='U'?(m.d>0?'왼쪽으로':'오른쪽으로'):(m.d>0?'시계 방향으로':'시계 반대 방향으로')} 한 번`;
+app.innerHTML=`<p>처음 촬영한 자세로 잡으세요. ${pAt}/${pSeq.length}</p><h1 style="text-align:center">${text}</h1>${SVG}<p>${m?'파란 테두리 부분을 움직이는 대로 돌리세요. ':''}${m&&m.v!='U'?'시계 방향은 그 꼭짓점을 정면에서 볼 때 기준이에요. ':''}끌면 뒤쪽도 보여요.</p><div class="row"><button id="prev" ${pAt?'':'disabled'}>이전</button><button class="pri" id="next">${m?'돌렸어요':'처음으로'}</button></div>`;
+const svg=$('svg'),view=[-22,m&&m.v=='B'?-70:-25],t0=performance.now();spin(svg,view,()=>{});
+const tick=now=>{if(!svg.isConnected)return;const k=Math.min(1,Math.max(0,((now-t0)%2300-500)/1200));pDraw(svg,i=>css(pCol[+s[i]]),view,m,m?m.d*120*k*k*(3-2*k):0);pRaf=requestAnimationFrame(tick)};tick(t0);
+$('#prev').onclick=()=>{pAt--;pPlay()};$('#next').onclick=()=>{if(m){pAt++;pPlay()}else home()}}
+home();
+</script></body></html>
